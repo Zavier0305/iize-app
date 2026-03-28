@@ -1,0 +1,157 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String        @id @default(cuid())
+  username       String        @unique
+  displayName    String
+  email          String        @unique
+  image          String?
+  bio            String?
+  link           String?
+  iizeBalance    Float         @default(0.0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  posts          Post[]        @relation("UserPosts")
+  following      Follow[]      @relation("Following")
+  followers      Follow[]      @relation("Followers")
+  sentTrans      Transaction[] @relation("SentTransactions")
+  receivedTrans  Transaction[] @relation("ReceivedTransactions")
+  ownedCommunities Community[] @relation("CommunityOwner")
+  memberCommunities Community[] @relation("CommunityMembers")
+  votes          Vote[]
+  blockedBy      Block[]       @relation("BlockedBy")
+  blocking       Block[]       @relation("Blocking")
+}
+
+model Post {
+  id             String        @id @default(cuid())
+  content        String        // Validated at 216 chars
+  authorId       String
+  author         User          @relation("UserPosts", fields: [authorId], references: [id])
+  createdAt      DateTime      @default(now())
+
+  // Threading
+  parentId       String?
+  parent         Post?         @relation("Thread", fields: [parentId], references: [id])
+  replies        Post[]        @relation("Thread")
+
+  // Retweet / Quote
+  spreadFromId   String?
+  spreadFrom     Post?         @relation("Spread", fields: [spreadFromId], references: [id])
+  spreads        Post[]        @relation("Spread")
+
+  // Quote
+  quoteFromId    String?
+  quoteFrom      Post?         @relation("Quote", fields: [quoteFromId], references: [id])
+  quotes         Post[]        @relation("Quote")
+
+  // Content
+  hashtags       Hashtag[]
+  media          Media[]
+  poll           Poll?
+  
+  // Likes (IIZE reacts)
+  iizeCount      Int           @default(0)
+}
+
+model Transaction {
+  id             String        @id @default(cuid())
+  fromUserId     String?       // null for system bonuses
+  fromUser       User?         @relation("SentTransactions", fields: [fromUserId], references: [id])
+  toUserId       String
+  toUser         User          @relation("ReceivedTransactions", fields: [toUserId], references: [id])
+  amount         Float
+  fee            Float         @default(0.0)
+  message        String?       // Max 216 chars
+  type           String        // "TRANSFER", "LOGIN_BONUS", "REACTION_BONUS", "TIPPING", "POLL_CREATION", "COMMUNITY_CREATION"
+  createdAt      DateTime      @default(now())
+}
+
+model Poll {
+  id             String        @id @default(cuid())
+  postId         String        @unique
+  post           Post          @relation(fields: [postId], references: [id])
+  question       String
+  expiresAt      DateTime?
+  options        PollOption[]
+}
+
+model PollOption {
+  id             String        @id @default(cuid())
+  pollId         String
+  poll           Poll          @relation(fields: [pollId], references: [id])
+  label          String
+  votes          Vote[]
+}
+
+model Vote {
+  id             String        @id @default(cuid())
+  userId         String
+  user           User          @relation(fields: [userId], references: [id])
+  optionId       String
+  option         PollOption    @relation(fields: [optionId], references: [id])
+  createdAt      DateTime      @default(now())
+
+  @@unique([userId, optionId])
+}
+
+model Community {
+  id             String        @id @default(cuid())
+  name           String        @unique
+  description    String?
+  ownerId        String
+  owner          User          @relation("CommunityOwner", fields: [ownerId], references: [id])
+  members        User[]        @relation("CommunityMembers")
+  createdAt      DateTime      @default(now())
+}
+
+model Follow {
+  followerId     String
+  follower       User          @relation("Following", fields: [followerId], references: [id])
+  followingId    String
+  following      User          @relation("Followers", fields: [followingId], references: [id])
+  createdAt      DateTime      @default(now())
+
+  @@id([followerId, followingId])
+}
+
+model Block {
+  blockerId      String
+  blocker        User          @relation("Blocking", fields: [blockerId], references: [id])
+  blockedId      String
+  blocked        User          @relation("BlockedBy", fields: [blockedId], references: [id])
+  createdAt      DateTime      @default(now())
+
+  @@id([blockerId, blockedId])
+}
+
+model Hashtag {
+  id             String        @id @default(cuid())
+  tag            String        @unique
+  posts          Post[]
+}
+
+model Media {
+  id             String        @id @default(cuid())
+  postId         String
+  post           Post          @relation(fields: [postId], references: [id])
+  url            String
+  type           String        // "IMAGE", "VIDEO_HLS"
+}
+
+model ValueIndex {
+  id             String        @id @default(cuid())
+  value          Float
+  timestamp      DateTime      @default(now())
+}
